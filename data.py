@@ -97,7 +97,7 @@ def load_features(root, slide):
     for key, shape, dt in [("cls", (len(slide.ids), 1536), np.float32),
                            ("regions", (len(slide.ids), 4, 1536), np.float32),
                            ("coordinates", slide.array_rc.shape, np.float32),
-                           ("ids", slide.ids.shape, slide.ids.dtype)]:
+                           ("ids", slide.ids.shape, np.dtype("<U74"))]:
         source = path / f"{key}.npy"
         if file_hash(source) != meta["outputs"][source.name]:
             raise ValueError(f"Feature checksum mismatch at {source}")

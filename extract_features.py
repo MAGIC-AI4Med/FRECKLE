@@ -89,7 +89,7 @@ def extract(slide, model, device, root):
             image.close()
         staging = Path(tempfile.mkdtemp(prefix=f".{slide.name}-", dir=directory))
         arrays = dict(cls=np.concatenate(cls), regions=np.concatenate(r4),
-                      coordinates=slide.array_rc, ids=slide.ids)
+                      coordinates=slide.array_rc, ids=slide.ids.astype("<U74"))
         if not all(np.isfinite(arrays[k]).all() for k in ("cls", "regions")):
             raise FloatingPointError("Encoder output contains nonfinite values")
         for key, val in arrays.items():
