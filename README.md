@@ -139,6 +139,18 @@ To summarize previously evaluated folds again, run `python main.py summarize --r
 
 Evaluation writes `metrics.json` and `predictions.npz` to `$EVAL/DATASET/fold_N/`. Within each fold, MSE and MAE weight every held-out spot–gene element equally. GenePCC computes a Pearson coefficient per gene across the pooled measured spots, assigns zero when its FP32 denominator is zero, and averages all 250 genes. Each dataset result averages the eight unrounded fold scores equally.
 
+## Reproduced benchmark
+
+Each entry is the mean of eight held-out folds at their selected checkpoints, rounded to four decimal places. MSE and MAE are lower-is-better. GenePCC is higher-is-better.
+
+| Dataset | MSE | MAE | GenePCC |
+|---|---:|---:|---:|
+| ST-Net | 0.1120 | 0.2573 | 0.7305 |
+| HER2ST | 0.5669 | 0.5763 | 0.5677 |
+| SCC | 0.4410 | 0.5140 | 0.5954 |
+
+Cold-start training from this source reproduced all 24 selected passes and all 72 unrounded fold scores from the reference runs. On the verified A100 setup, every saved held-out prediction matched the reference element for element.
+
 ## Acknowledgments
 
 Please cite the original studies for the datasets, the MERGE and FEAST benchmark work, and the UNI model when using these resources. FRECKLE implements its own feature extraction, training and evaluation. The respective providers govern the use of their data and model weights. [MERGE](https://github.com/ags3927/MERGE) · [FEAST](https://github.com/starforTJ/FEAST/tree/c674f9e953d2eded911444cfb545be27c839cfc8) · [UNI and citation information](https://github.com/mahmoodlab/UNI)
