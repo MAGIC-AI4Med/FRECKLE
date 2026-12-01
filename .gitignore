@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+.venv/
+.env
+data/
+weights/
+features/
+runs/
+evaluation/
+*.npy
+*.npz
+*.pt
+*.pth
+*.bin
+*.safetensors
