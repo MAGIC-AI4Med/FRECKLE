@@ -1,6 +1,5 @@
 """Train a fold, replay its selected checkpoint, or summarize the benchmark."""
 import argparse
-import csv
 import fcntl
 import hashlib
 import json
@@ -60,6 +59,7 @@ def source_identity():
 
 
 def setup():
+    os.environ["CUBLAS_WORKSPACE_CONFIG"] = ":4096:8"
     torch.set_num_threads(1)
     torch.backends.cuda.matmul.allow_tf32 = False
     torch.backends.cudnn.allow_tf32 = False
