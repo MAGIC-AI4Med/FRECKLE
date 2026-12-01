@@ -6,6 +6,20 @@ FRECKLE predicts 250 expression values per measured spot from an H&E slide. A fr
 
 This repository provides source code. Obtain images and processed targets from the benchmark authors and UNI2-h weights from the model provider under their respective access conditions. Keep inputs, generated features and trained checkpoints in your own working directory.
 
+## Repository layout
+
+```text
+configs/                Initialization substreams and verified checkpoint compatibility
+engine/                 Training, evaluation, and the protected relational objective
+model/                  FRECKLE region reader, whole-slide attention and gene head
+utils/                  Fold data loaders and source identity checks
+scripts/                Sequential three-dataset benchmark runner
+data.py                 Benchmark archive and feature-cache formats
+extract_features.py     Frozen UNI2-h feature extraction
+main.py                 Single-fold training, evaluation and dataset summary
+requirements.txt        Pinned runtime dependencies
+```
+
 ## 0. Environment
 
 From the directory containing this README, create a Python 3.10 virtual environment on Linux x86-64. The reference setup uses Python 3.10.20, an NVIDIA A100 80 GB, PyTorch 2.7.1 with CUDA 11.8, and an NVIDIA driver compatible with that build (tested on 580.126.20). Each training process uses one visible GPU. The three datasets and eight folds can be run sequentially on one GPU. [Official PyTorch wheels](https://pytorch.org/get-started/previous-versions/)
@@ -98,17 +112,10 @@ Each fold starts from seed 3927. The model has 7,280,890 trainable parameters. I
 
 The split shuffles sorted slides with eight-fold KFold and seed 3927. After each pass the model evaluates all measured spots on the outer held-out slides. Selection uses the earliest strict minimum of held-out plain MSE. The same outer fold supplies the reported benchmark. Only training slides contribute to gradients and relational targets.
 
-To complete all 24 folds, run the following from the same shell. With a new output directory this cold-starts every fold. When a matching prior run exists, `--resume` continues its last saved full pass or recognizes completion.
+To complete all 24 folds, use the benchmark runner. With a new output directory it cold-starts every fold. When an existing run has matching inputs and compatible code, it resumes at its last saved full pass or verifies completion.
 
 ```bash
-for ds in stnet her2st scc; do
-  for fold in 0 1 2 3 4 5 6 7; do
-    extra=()
-    if test -f "$RUNS/$ds/fold_$fold/run.json"; then extra=(--resume); fi
-    python main.py train --dataset "$ds" --fold "$fold" --data-root "$DATA" \
-      --features "$FEATURES" --out "$RUNS" "${extra[@]}" || exit 1
-  done
-done
+bash scripts/run_benchmark.sh train "$DATA" "$FEATURES" "$RUNS"
 ```
 
 Each `$RUNS/DATASET/fold_N/` contains `selected.pt`, `resume.pt`, the input and source identity in `run.json`, and pass history. The resume checkpoint includes the model, optimizer, scheduler, RNGs, data-loader state and incumbent selected weights. `complete.json` records the full budget and the selected file’s checksum. Resume only checkpoints created by your own run.
@@ -122,18 +129,13 @@ python main.py evaluate --dataset stnet --fold 0 --data-root "$DATA" \
   --features "$FEATURES" --checkpoint "$RUNS/stnet/fold_0/selected.pt" --out "$EVAL"
 ```
 
-For the complete result, evaluate each selected checkpoint and aggregate the 24 saved fold records:
+For the complete result, the runner evaluates all 24 selected checkpoints and prints the eight-fold means for each dataset:
 
 ```bash
-for ds in stnet her2st scc; do
-  for fold in 0 1 2 3 4 5 6 7; do
-    python main.py evaluate --dataset "$ds" --fold "$fold" --data-root "$DATA" \
-      --features "$FEATURES" --checkpoint "$RUNS/$ds/fold_$fold/selected.pt" \
-      --out "$EVAL" || exit 1
-  done
-done
-python main.py summarize --runs "$EVAL"
+bash scripts/run_benchmark.sh evaluate "$DATA" "$FEATURES" "$RUNS" "$EVAL"
 ```
+
+To summarize previously evaluated folds again, run `python main.py summarize --runs "$EVAL"`. Fold records retain the training and evaluation source identifiers. The compatibility configuration binds exact, verified source digests while preserving dataset, split, gene, spot and feature identity checks.
 
 Evaluation writes `metrics.json` and `predictions.npz` to `$EVAL/DATASET/fold_N/`. Within each fold, MSE and MAE weight every held-out spot–gene element equally. GenePCC computes a Pearson coefficient per gene across the pooled measured spots, assigns zero when its FP32 denominator is zero, and averages all 250 genes. Each dataset result averages the eight unrounded fold scores equally.
 

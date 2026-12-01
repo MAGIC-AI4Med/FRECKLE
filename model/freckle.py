@@ -67,7 +67,8 @@ class FRECKLE(nn.Module):
         super().__init__()
         if not isinstance(fold, int) or fold not in range(8):
             raise ValueError("Fold must be in [0, 7]")
-        with Path(__file__).with_name("initialization.json").open() as stream:
+        config = Path(__file__).resolve().parents[1] / "configs" / "initialization.json"
+        with config.open() as stream:
             seeds = json.load(stream)[dataset][fold]
         # Replay the initialization draw order. Only the retained context, head
         # and region reader are registered or evaluated in the trained model.
