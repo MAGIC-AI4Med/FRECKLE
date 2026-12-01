@@ -1,0 +1,8 @@
+torch==2.7.1+cu118
+torchvision==0.22.1+cu118
+numpy==2.2.5
+scikit-learn==1.7.0
+Pillow==11.3.0
+timm==0.9.16
+huggingface-hub==0.26.2
+accelerate==1.8.1
