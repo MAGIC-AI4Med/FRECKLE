@@ -1,38 +1,40 @@
-# FRECKLE
+<h1 align="center">FRECKLE</h1>
 
-**Beyond Spatial Smoothing: Aligning Transcriptomic Heterogeneity for Gene Expression Prediction from Histopathology**
+<p align="center">
+  <strong>Beyond Spatial Smoothing: Aligning Transcriptomic Heterogeneity for Gene Expression Prediction from Histopathology</strong>
+</p>
 
-FRECKLE predicts 250 expression values per measured spot from an H&E slide. A frozen UNI2-h encoder supplies a CLS feature and four regional features. A trainable reader forms the spot embedding, aligns its cross-spot relationships to expression during training, and passes it through whole-slide attention and a gene prediction head.
+<p align="center">
+  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.10-3776AB?style=flat-square&amp;logo=python&amp;logoColor=white" alt="Python 3.10"></a>
+</p>
 
-This repository provides source code. Obtain images and processed targets from the benchmark authors and UNI2-h weights from the model provider under their respective access conditions. Keep inputs, generated features and trained checkpoints in your own working directory.
+<p align="center">
+  <a href="https://github.com/ags3927/MERGE#download-data">Benchmark data</a> ·
+  <a href="https://huggingface.co/MahmoodLab/UNI2-h">UNI2-h</a> ·
+  <a href="#quick-start">Quick start</a> · <a href="#benchmark">Results</a>
+</p>
 
-## Repository layout
+FRECKLE predicts expression for 250 genes at each measured spot on an H&E slide. A frozen UNI2-h encoder represents each spot with one global feature and four regional features. During training, FRECKLE aligns relationships between spot embeddings with those between their expression profiles. Whole-slide attention then supplies context for gene prediction.
 
-```text
-configs/                Initialization substreams and verified checkpoint compatibility
-engine/                 Training, evaluation, and the protected relational objective
-model/                  FRECKLE region reader, whole-slide attention and gene head
-utils/                  Fold data loaders and source identity checks
-scripts/                Sequential three-dataset benchmark runner
-data.py                 Benchmark archive and feature-cache formats
-extract_features.py     Frozen UNI2-h feature extraction
-main.py                 Single-fold training, evaluation and dataset summary
-requirements.txt        Pinned runtime dependencies
-```
+## Quick start
 
-## 0. Environment
+### 1. Install
 
-From the directory containing this README, create a Python 3.10 virtual environment on Linux x86-64. The reference setup uses Python 3.10.20, an NVIDIA A100 80 GB, PyTorch 2.7.1 with CUDA 11.8, and an NVIDIA driver compatible with that build (tested on 580.126.20). Each training process uses one visible GPU. The three datasets and eight folds can be run sequentially on one GPU. [Official PyTorch wheels](https://pytorch.org/get-started/previous-versions/)
+Use Linux with Python 3.10 and a CUDA-compatible NVIDIA GPU. The reference environment uses PyTorch 2.7.1 / CUDA 11.8 on an A100 80 GB.
 
 ```bash
+git clone https://github.com/MAGIC-AI4Med/FRECKLE.git
+cd FRECKLE
 python3.10 -m venv .venv
 source .venv/bin/activate
-python -m pip install --no-deps --index-url https://download.pytorch.org/whl/cu118 torch==2.7.1+cu118 torchvision==0.22.1+cu118
+
+python -m pip install --no-deps \
+  --index-url https://download.pytorch.org/whl/cu118 \
+  torch==2.7.1+cu118 torchvision==0.22.1+cu118
 python -m pip install --index-url https://pypi.org/simple -r requirements.txt
-python -c "import torch, torchvision; print(torch.__version__, torchvision.__version__, torch.version.cuda); assert torch.cuda.is_available()"
 ```
 
-In the same shell, set the following to your own storage locations. `WORK` will hold generated artifacts outside the source directory.
+Run the remaining commands from the repository root in the same Bash session. Set `WORK` to a location with room for the data, weights and training outputs.
 
 ```bash
 WORK="$HOME/freckle-work"
@@ -44,49 +46,30 @@ EVAL="$WORK/evaluation"
 mkdir -p "$WORK"
 ```
 
-## 1. Prepare the benchmark
+### 2. Prepare data
 
-Download the authors’ preprocessed `data.tar.gz` to `$WORK` and unpack it. The benchmark uses the supplied JPEG slides and SPCS-smoothed expression rescaled to the eight-neighbor reference. Reading the processed target as FP32 preserves its signed values and original gene order. [MERGE data instructions](https://github.com/ags3927/MERGE#download-data) · [Authors’ data archive](https://drive.google.com/file/d/1Q4fP4ofDessMtCJ0a4GYbN_1XhI_hfkq/view?usp=sharing)
+Download the [authors' preprocessed benchmark archive](https://drive.google.com/file/d/1Q4fP4ofDessMtCJ0a4GYbN_1XhI_hfkq/view?usp=sharing) following the [MERGE data instructions](https://github.com/ags3927/MERGE#download-data). Save it as `$WORK/data.tar.gz` and extract:
 
 ```bash
 tar -xf "$WORK/data.tar.gz" -C "$WORK"
 ```
 
-The verified archive has SHA256 `89e863dee4278407544e6ede74654a064492bf2fe6148451cccca0c1c1b16f79` (1,208,597,608 bytes). Its compression is XZ, which GNU tar detects from the contents. Point `DATA` to the parent of `stnet`, `her2st` and `skin`. Each contains the following inputs. All files for one slide have the same stem.
+`$DATA` should now contain `stnet/`, `her2st/`, and `skin/` (SCC). FRECKLE uses the supplied images and `counts_spcs_to_8n` targets at measured spots. See [input and output formats](#input-and-output-formats) for the expected files.
 
-```text
-data/
-  stnet/                 # likewise her2st/ and skin/
-    wsi/                 # slide.jpg
-    barcodes/            # slide.csv, ordered measured-spot barcodes
-    tissue_positions/    # slide.csv, array row/column and full-resolution pixel coordinates
-    features/            # slide.csv, 250 ordered gene names
-    counts_spcs_to_8n/   # slide.npy, measured spots by genes
-```
+### 3. Obtain UNI2-h
 
-The sorted filenames in `barcodes/` define the slide list. ST-Net has 68 slides and 30,627 measured spots, HER2ST has 36 and 13,620, and SCC has 12 and 8,671. Use `scc` on the command line for the `skin/` directory. Print the exact slide list used for each dataset with the command below. Original study resources are available for [ST-Net](https://github.com/bryanhe/ST-Net), [HER2ST](https://github.com/almaan/her2st), and [SCC](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE144240).
-
-```bash
-python -c 'import sys; from data import DATASETS, slide_names; print("\n".join(f"{d}: " + ", ".join(slide_names(sys.argv[1], d)) for d in DATASETS))' "$DATA"
-```
-
-## 2. Obtain the frozen encoder
-
-**Prerequisite: UNI2-h access.** Sign in to Hugging Face with your own account, verify the institutional email required by the provider, and request access on the model page. Read and accept the terms yourself, then wait for approval. The provider specifies CC BY-NC-ND 4.0 and additional conditions for noncommercial academic research, attribution and redistribution. These conditions also describe derivatives. [UNI2-h model card and access terms](https://huggingface.co/MahmoodLab/UNI2-h)
-
-After approval, authenticate interactively on the machine that will download the weights. The following commands use the CLI supplied by the pinned Hub client. Enter credentials only at the local interactive prompt. [Hugging Face CLI documentation](https://huggingface.co/docs/huggingface_hub/v0.26.2/guides/cli)
+> **Access required.** Request [UNI2-h access](https://huggingface.co/MahmoodLab/UNI2-h) with your own Hugging Face account and institutional email. Review the provider’s terms. After approval, sign in locally and download the pinned checkpoint.
 
 ```bash
 huggingface-cli login
 huggingface-cli download MahmoodLab/UNI2-h pytorch_model.bin \
   --revision d517a8dd47902dd7c308b3c36f63bce47e7b9a43 \
   --local-dir "$WORK/weights/uni2-h"
-sha256sum "$WEIGHTS"
 ```
 
-Expected SHA256 is `6e077eda234bebc595868d918d3458d9dd32a050199b0ff04443b2f46a0a3b1e`. HTTP 401 or 403 during download calls for checking the signed-in account and its model approval. The extractor reads the local `pytorch_model.bin` offline, checks its digest and loads its tensors strictly. A missing path or different digest must be resolved before extraction.
+The extractor checks the weight file’s SHA-256 before loading it. The expected digest is in [Reproducibility details](#reproducibility-details).
 
-## 3. Extract the features
+### 4. Extract features
 
 ```bash
 for ds in stnet her2st scc; do
@@ -95,62 +78,186 @@ for ds in stnet her2st scc; do
 done
 ```
 
-The extractor reads measured spots in barcode order, crops a 256 × 256 RGB window at each recorded center, moves a boundary window inward, and resizes it to 224 × 224 with bilinear interpolation. The frozen encoder runs in evaluation mode with FP32 batches of 32. Its final normalized CLS token supplies the global feature. Skipping the CLS token and eight register tokens leaves a row-major 16 × 16 grid. Four 8 × 8 means give the top-left, top-right, bottom-left and bottom-right features. No extra L2 normalization is applied.
+Training and evaluation read the saved features, spot IDs and coordinates from `$FEATURES`.
 
-Each `$FEATURES/DATASET/SLIDE/` contains `cls.npy` (FP32, N × 1536), `regions.npy` (FP32, N × 4 × 1536), `coordinates.npy` (FP32, N × 2 array coordinates), `ids.npy` (ordered stable spot identifiers), and `manifest.json` (input, implementation and output checksums). The loader verifies file hashes, coordinates and IDs against the benchmark. A repeated extraction reuses a complete matching feature directory.
+### 5. Train
 
-## 4. Train
-
-For one fold, select a physical device with `CUDA_VISIBLE_DEVICES`. Inside the process it is `cuda:0`.
+Train a single fold (ST-Net, fold 0):
 
 ```bash
 CUDA_VISIBLE_DEVICES=0 python main.py train --dataset stnet --fold 0 \
   --data-root "$DATA" --features "$FEATURES" --out "$RUNS"
 ```
 
-Each fold starts from seed 3927. The model has 7,280,890 trainable parameters. Its auxiliary term is a row-wise forward KL on the pre-context embedding of each training slide, with temperature 0.1, a 50-pass linear ramp to 0.05, and a protected joint update to the two projection weights. Plain MSE drives the full model. Training runs for 1,500 complete passes with one Adam update per training slide. The cosine scheduler advances once per update and once again at each pass boundary.
-
-The split shuffles sorted slides with eight-fold KFold and seed 3927. After each pass the model evaluates all measured spots on the outer held-out slides. Selection uses the earliest strict minimum of held-out plain MSE. The same outer fold supplies the reported benchmark. Only training slides contribute to gradients and relational targets.
-
-To complete all 24 folds, use the benchmark runner. With a new output directory it cold-starts every fold. When an existing run has matching inputs and compatible code, it resumes at its last saved full pass or verifies completion.
+Or train all 24 folds sequentially on one GPU:
 
 ```bash
-bash scripts/run_benchmark.sh train "$DATA" "$FEATURES" "$RUNS"
+CUDA_VISIBLE_DEVICES=0 bash scripts/run_benchmark.sh train \
+  "$DATA" "$FEATURES" "$RUNS"
 ```
 
-Each `$RUNS/DATASET/fold_N/` contains `selected.pt`, `resume.pt`, the input and source identity in `run.json`, and pass history. The resume checkpoint includes the model, optimizer, scheduler, RNGs, data-loader state and incumbent selected weights. `complete.json` records the full budget and the selected file’s checksum. Resume only checkpoints created by your own run.
+Use a fresh `$RUNS` directory for a cold start. The runner can resume a compatible run from its last completed pass. Resume only checkpoints from your own runs.
 
-## 5. Evaluate and summarize
+### 6. Evaluate
 
-Replay the selected model for a single fold:
+Evaluate the selected checkpoint of a single fold:
 
 ```bash
-python main.py evaluate --dataset stnet --fold 0 --data-root "$DATA" \
-  --features "$FEATURES" --checkpoint "$RUNS/stnet/fold_0/selected.pt" --out "$EVAL"
+CUDA_VISIBLE_DEVICES=0 python main.py evaluate --dataset stnet --fold 0 \
+  --data-root "$DATA" --features "$FEATURES" \
+  --checkpoint "$RUNS/stnet/fold_0/selected.pt" --out "$EVAL"
 ```
 
-For the complete result, the runner evaluates all 24 selected checkpoints and prints the eight-fold means for each dataset:
+Or evaluate and summarize the complete benchmark:
 
 ```bash
-bash scripts/run_benchmark.sh evaluate "$DATA" "$FEATURES" "$RUNS" "$EVAL"
+CUDA_VISIBLE_DEVICES=0 bash scripts/run_benchmark.sh evaluate \
+  "$DATA" "$FEATURES" "$RUNS" "$EVAL"
 ```
 
-To summarize previously evaluated folds again, run `python main.py summarize --runs "$EVAL"`. Fold records retain the training and evaluation source identifiers. The compatibility configuration binds exact, verified source digests while preserving dataset, split, gene, spot and feature identity checks.
+To aggregate existing evaluation records again:
 
-Evaluation writes `metrics.json` and `predictions.npz` to `$EVAL/DATASET/fold_N/`. Within each fold, MSE and MAE weight every held-out spot–gene element equally. GenePCC computes a Pearson coefficient per gene across the pooled measured spots, assigns zero when its FP32 denominator is zero, and averages all 250 genes. Each dataset result averages the eight unrounded fold scores equally.
+```bash
+python main.py summarize --runs "$EVAL"
+```
 
-## Reproduced benchmark
+## Benchmark
 
-Each entry is the mean of eight held-out folds at their selected checkpoints, rounded to four decimal places. MSE and MAE are lower-is-better. GenePCC is higher-is-better.
+Each dataset score is the mean of eight slide-level folds. Within each fold, the held-out slides determine the checkpoint (lowest MSE, earliest pass on a tie) and supply the reported scores.
 
-| Dataset | MSE | MAE | GenePCC |
-|---|---:|---:|---:|
+| Dataset | MSE ↓ | MAE ↓ | GenePCC ↑ |
+| :--- | ---: | ---: | ---: |
 | ST-Net | 0.1120 | 0.2573 | 0.7305 |
 | HER2ST | 0.5669 | 0.5763 | 0.5677 |
 | SCC | 0.4410 | 0.5140 | 0.5954 |
 
-Cold-start training from this source reproduced all 24 selected passes and all 72 unrounded fold scores from the reference runs. On the verified A100 setup, every saved held-out prediction matched the reference element for element.
+On the reference A100 setup, cold-start training reproduced all 24 selected passes and all 72 unrounded fold scores. The saved held-out predictions matched the reference runs element for element.
+
+## File structure
+
+<details>
+<summary>Show the repository tree</summary>
+
+```text
+FRECKLE/
+├── configs/              # Initialization and checkpoint compatibility
+├── engine/               # Objective, training and evaluation
+├── model/                # FRECKLE architecture
+├── scripts/              # Benchmark runner
+├── utils/                # Data loading and provenance
+├── data.py               # Benchmark data and feature I/O
+├── extract_features.py   # Frozen UNI2-h feature extraction
+├── main.py               # Train, evaluate, summarize
+├── requirements.txt
+└── README.md
+```
+
+</details>
+
+## Reproducibility details
+
+<details>
+<summary><b>Reference environment and external assets</b></summary>
+
+- Linux x86-64, Python 3.10.20, PyTorch 2.7.1+cu118, torchvision 0.22.1+cu118, NVIDIA A100 80 GB; tested driver 580.126.20. Dependencies are pinned in `requirements.txt`. [PyTorch wheels](https://pytorch.org/get-started/previous-versions/).
+- Verify the installation:
+
+  ```bash
+  python - <<'PYTHON'
+  import torch
+  import torchvision
+
+  print(torch.__version__, torchvision.__version__, torch.version.cuda)
+  assert torch.cuda.is_available()
+  PYTHON
+  ```
+
+- Benchmark archive: `1,208,597,608` bytes; the `.tar.gz` file contains XZ-compressed data, which GNU tar detects. Expected SHA256:
+
+  ```text
+  89e863dee4278407544e6ede74654a064492bf2fe6148451cccca0c1c1b16f79
+  ```
+
+- UNI2-h checkpoint expected SHA256:
+
+  ```text
+  6e077eda234bebc595868d918d3458d9dd32a050199b0ff04443b2f46a0a3b1e
+  ```
+
+  Check the files with `sha256sum "$WORK/data.tar.gz" "$WEIGHTS"`. Resolve any digest mismatch before extraction. HTTP 401/403 requires checking your own login and model approval. See [the pinned Hub CLI documentation](https://huggingface.co/docs/huggingface_hub/v0.26.2/guides/cli) and the [UNI2-h model card and access terms](https://huggingface.co/MahmoodLab/UNI2-h). The provider specifies CC BY-NC-ND 4.0 and additional conditions for noncommercial academic research, attribution, redistribution, and derivatives. These terms continue to apply independently of the FRECKLE code license.
+
+</details>
+
+### Input and output formats
+
+<details>
+<summary><b>Benchmark inputs, feature cache, and run outputs</b></summary>
+
+The benchmark uses the supplied JPEG WSIs and SPCS-smoothed expression rescaled to the eight-neighbor reference. The FP32 targets preserve signed values and the original gene order. The archive uses the directory name `skin`, while the CLI uses `scc`.
+
+```text
+data/
+├── stnet/
+│   ├── wsi/               # SLIDE.jpg
+│   ├── barcodes/          # SLIDE.csv, ordered measured spots
+│   ├── tissue_positions/  # SLIDE.csv, array and pixel coordinates
+│   ├── features/          # SLIDE.csv, ordered gene names
+│   └── counts_spcs_to_8n/ # SLIDE.npy, N × 250 targets
+├── her2st/                # same layout
+└── skin/                  # same layout (SCC)
+```
+
+| Dataset | Slides | Measured spots |
+| :--- | ---: | ---: |
+| ST-Net | 68 | 30,627 |
+| HER2ST | 36 | 13,620 |
+| SCC | 12 | 8,671 |
+
+The sorted stems of `barcodes/*.csv` define each dataset's slide list. To list the slides:
+
+```bash
+python - "$DATA" <<'PYTHON'
+import sys
+from data import DATASETS, slide_names
+for dataset in DATASETS:
+    print(f"{dataset}: " + ", ".join(slide_names(sys.argv[1], dataset)))
+PYTHON
+```
+
+Feature extraction uses measured-spot barcode order, 256 × 256 RGB windows shifted inward at boundaries, and bilinear resizing to 224 × 224. The frozen UNI2-h runs in FP32 evaluation mode with batch size 32. From the final normalized tokens, the CLS feature is retained and eight register tokens are excluded from the 16 × 16 spatial grid. Four 8 × 8 regions are mean-pooled in top-left, top-right, bottom-left, bottom-right order. No extra L2 normalization is applied.
+
+```text
+features/DATASET/SLIDE/
+├── cls.npy              # FP32, N × 1536
+├── regions.npy          # FP32, N × 4 × 1536
+├── coordinates.npy      # FP32, N × 2 array coordinates
+├── ids.npy              # ordered stable spot IDs
+└── manifest.json        # input, source and output checksums
+```
+
+The loader verifies feature hashes, coordinates and IDs. Extraction reuses only a complete matching feature directory.
+
+Training writes `selected.pt`, `resume.pt`, `run.json`, pass history, and `complete.json` under `$RUNS/DATASET/fold_N/`. The resume state includes model, optimizer, scheduler, RNGs, data-loader state and incumbent selected weights. The completion record stores the full training budget and the selected checkpoint digest.
+
+Evaluation writes `metrics.json` and `predictions.npz` under `$EVAL/DATASET/fold_N/`.
+
+</details>
+
+<details>
+<summary><b>Training and evaluation protocol</b></summary>
+
+- Seed 3927, sorted slide IDs with shuffled eight-fold KFold, 1,500 complete passes per fold, one Adam update per training slide, and 7,280,890 trainable parameters.
+- The full model receives MSE gradients. The single row-wise forward KL acts on the pre-context representation of measured training spots, with temperature 0.1 and a linear 50-pass ramp to 0.05. The protected auxiliary update affects only the two projection weight matrices. The cosine scheduler steps after each optimizer update and again at each pass boundary.
+- After each complete pass, evaluate all measured spots in the outer held-out slides. Select the first pass attaining the strict minimum held-out plain MSE. This same held-out fold supplies the reported benchmark, consistent with the adopted protocol. Only training slides contribute to gradients and relational supervision.
+- Within each fold, MSE and MAE pool all held-out spot–gene entries. GenePCC averages Pearson correlations over the 250 genes across pooled measured spots, assigning zero when the FP32 Pearson denominator is zero. Dataset means equally average the eight unrounded fold scores.
+- Training and evaluation records retain input and source identities. The compatibility configuration binds explicitly verified source digests while preserving split, gene, spot and feature checks. The bitwise comparison was performed on the reference A100 setup.
+
+</details>
 
 ## Acknowledgments
 
-Please cite the original studies for the datasets, the MERGE and FEAST benchmark work, and the UNI model when using these resources. FRECKLE implements its own feature extraction, training and evaluation. The respective providers govern the use of their data and model weights. [MERGE](https://github.com/ags3927/MERGE) · [FEAST](https://github.com/starforTJ/FEAST/tree/c674f9e953d2eded911444cfb545be27c839cfc8) · [UNI and citation information](https://github.com/mahmoodlab/UNI)
+We thank the authors of [MERGE](https://github.com/ags3927/MERGE), [FEAST](https://github.com/starforTJ/FEAST/tree/c674f9e953d2eded911444cfb545be27c839cfc8), and [UNI](https://github.com/mahmoodlab/UNI). Please also cite the original [ST-Net](https://github.com/bryanhe/ST-Net), [HER2ST](https://github.com/almaan/her2st), and [SCC](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE144240) studies when using their data.
+
+## License
+
+The benchmark datasets and UNI2-h weights are distributed by their respective providers. Their access and licensing terms apply independently to those resources and, where specified by the provider, to derivative artifacts. See the [MERGE data instructions](https://github.com/ags3927/MERGE#download-data) and [UNI2-h model card](https://huggingface.co/MahmoodLab/UNI2-h).
