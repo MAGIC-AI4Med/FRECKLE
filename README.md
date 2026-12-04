@@ -6,6 +6,7 @@
 
 <p align="center">
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.10-3776AB?style=flat-square&amp;logo=python&amp;logoColor=white" alt="Python 3.10"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-2ea44f?style=flat-square" alt="MIT License"></a>
 </p>
 
 <p align="center">
@@ -149,7 +150,8 @@ FRECKLE/
 ├── extract_features.py   # Frozen UNI2-h feature extraction
 ├── main.py               # Train, evaluate, summarize
 ├── requirements.txt
-└── README.md
+├── README.md
+└── LICENSE
 ```
 
 </details>
@@ -256,8 +258,12 @@ Evaluation writes `metrics.json` and `predictions.npz` under `$EVAL/DATASET/fold
 
 ## Acknowledgments
 
+FRECKLE was implemented by [Zhuoyan Ge (@ZhuoyanGe)](https://github.com/ZhuoyanGe).
+
 We thank the authors of [MERGE](https://github.com/ags3927/MERGE), [FEAST](https://github.com/starforTJ/FEAST/tree/c674f9e953d2eded911444cfb545be27c839cfc8), and [UNI](https://github.com/mahmoodlab/UNI). Please also cite the original [ST-Net](https://github.com/bryanhe/ST-Net), [HER2ST](https://github.com/almaan/her2st), and [SCC](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE144240) studies when using their data.
 
 ## License
 
-The benchmark datasets and UNI2-h weights are distributed by their respective providers. Their access and licensing terms apply independently to those resources and, where specified by the provider, to derivative artifacts. See the [MERGE data instructions](https://github.com/ags3927/MERGE#download-data) and [UNI2-h model card](https://huggingface.co/MahmoodLab/UNI2-h).
+FRECKLE's original source code is released under the [MIT License](LICENSE).
+
+The benchmark datasets, UNI2-h weights, and other third-party assets are distributed and licensed by their respective providers. Their terms also govern derivative artifacts where specified. This release does not redistribute or relicense these assets. See the [MERGE data instructions](https://github.com/ags3927/MERGE#download-data) and [UNI2-h model card](https://huggingface.co/MahmoodLab/UNI2-h).
